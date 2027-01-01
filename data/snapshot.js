@@ -17,6 +17,10 @@ window.CYBERZ_SNAPSHOT = {
     cisaKevJson: "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
     cisaKevGithub: "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json",
     nvd: "https://nvd.nist.gov/",
+    nvdApi: "https://services.nvd.nist.gov/rest/json/cves/2.0",
+    isc: "https://isc.sans.edu/",
+    iscApi: "https://isc.sans.edu/api/",
+    iscInfocon: "https://isc.sans.edu/api/infocon?json",
     oracleFree: "https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm",
     oracleStatus: "https://ocistatus.oraclecloud.com/",
     tencentStatus: "https://status.tencentcloud.com/",
@@ -388,6 +392,52 @@ window.CYBERZ_SNAPSHOT = {
     { id: "tencent", title: "Tencent Cloud", date: "2027-03-09", detail: "Tenggat layanan Tencent Cloud. Pantau Health Dashboard menjelang tanggal ini." },
     { id: "domain", title: "Domain cyberz.indo.dev", date: "2028-01-01", detail: "Domain gratis sampai 1 Januari 2028. Jangan perpanjang bila sudah berbayar." }
   ],
+  isc: {
+    fetchedAt: "2027-01-01T06:20:00Z",
+    fetchedAtLabel: "1 Januari 2027, 06.20 UTC",
+    infocon: "green",
+    note: "Ringkasan harian ISC SANS/DShield. Angka adalah laporan sensor peserta, bukan sensus seluruh internet. Hari terakhir pada deret dapat belum lengkap saat diambil.",
+    daily: [
+      { date: "2026-12-25", records: 20789721, sources: 176663, targets: 632 },
+      { date: "2026-12-26", records: 21612556, sources: 173794, targets: 675 },
+      { date: "2026-12-27", records: 21074760, sources: 174032, targets: 681 },
+      { date: "2026-12-28", records: 21876701, sources: 183090, targets: 821 },
+      { date: "2026-12-29", records: 22182981, sources: 199943, targets: 823 },
+      { date: "2026-12-30", records: 21454065, sources: 197005, targets: 831 },
+      { date: "2026-12-31", records: 7768154, sources: 108044, targets: 453 }
+    ],
+    topportsDate: "2026-12-31",
+    topports: [
+      { rank: 1, targetport: 443, records: 902846, targets: 281, sources: 11834 },
+      { rank: 2, targetport: 2222, records: 540766, targets: 277, sources: 9088 },
+      { rank: 3, targetport: 22, records: 371741, targets: 302, sources: 10969 },
+      { rank: 4, targetport: 23, records: 315473, targets: 283, sources: 7683 },
+      { rank: 5, targetport: 80, records: 263159, targets: 288, sources: 7240 },
+      { rank: 6, targetport: 16881, records: 137486, targets: 25, sources: 2182 },
+      { rank: 7, targetport: 16767, records: 98909, targets: 15, sources: 3646 },
+      { rank: 8, targetport: 49431, records: 84252, targets: 57, sources: 950 }
+    ]
+  },
+  nvdLatest: {
+    fetchedAt: "2027-01-01T06:20:00Z",
+    fetchedAtLabel: "1 Januari 2027, 06.20 UTC",
+    windowLabel: "CVE terbit 30 Desember 2026–1 Januari 2027",
+    totalInWindow: 1043,
+    items: [
+      { id: "CVE-2027-26554", published: "2027-01-01T03:17:47.853", score: 4.3, severity: "MEDIUM", summary: "PyScada through 0.8.3 contains a missing authorization vulnerability in form_read_all_task that allows authenticated low-privileged users to bypass group display permissions." },
+      { id: "CVE-2026-163790", published: "2027-01-01T03:17:47.650", score: 3.3, severity: "LOW", summary: "Unreal Commander before 4.21 build 1761 on Windows contains a protection mechanism failure that fails to propagate the Zone.Identifier stream from downloaded archives to extracted files." },
+      { id: "CVE-2026-163789", published: "2027-01-01T03:17:47.453", score: 3.3, severity: "LOW", summary: "Sigma File Manager 2.0.0-beta.3 before 2.4.0 on Windows contains a protection mechanism failure that allows attackers to bypass Mark-of-the-Web via ZIP extraction." },
+      { id: "CVE-2026-163788", published: "2027-01-01T03:17:47.280", score: 3.3, severity: "LOW", summary: "WinNc through 11.7.0.0 on Windows contains a protection mechanism failure that fails to propagate the Zone.Identifier stream from downloaded archives to extracted files." },
+      { id: "CVE-2026-163787", published: "2027-01-01T03:17:47.067", score: 3.3, severity: "LOW", summary: "fman through 1.7.5 on Windows contains a protection mechanism failure that fails to propagate the Zone.Identifier stream from downloaded archives to extracted files." },
+      { id: "CVE-2026-163786", published: "2027-01-01T03:17:46.853", score: 3.3, severity: "LOW", summary: "Power Software WinArchiver through 6.3.0.0 on Windows contains a protection mechanism failure that fails to propagate the Zone.Identifier stream from downloaded archives to extracted files." },
+      { id: "CVE-2026-163785", published: "2027-01-01T03:17:46.573", score: 3.3, severity: "LOW", summary: "Altap Salamander (Open Salamander) through 4.0 on Windows contains a protection mechanism failure that omits the Zone.Identifier stream when extracting archive files." },
+      { id: "CVE-2026-163784", published: "2027-01-01T03:17:46.370", score: 3.3, severity: "LOW", summary: "Double Commander before 1.2.13 on Windows contains a protection mechanism failure that drops the Zone.Identifier stream when extracting archive entries." },
+      { id: "CVE-2026-163783", published: "2027-01-01T03:17:46.157", score: 3.3, severity: "LOW", summary: "UltraISO through 9.76 contains a protection mechanism failure that allows attackers to bypass Mark-of-the-Web by omitting the Zone.Identifier stream from extracted files." },
+      { id: "CVE-2026-163782", published: "2027-01-01T03:17:45.977", score: 3.3, severity: "LOW", summary: "PowerISO through 9.5 contains a protection mechanism failure that allows attackers to bypass Mark-of-the-Web by omitting the Zone.Identifier stream on extracted files." },
+      { id: "CVE-2026-163781", published: "2027-01-01T03:17:45.790", score: 3.3, severity: "LOW", summary: "muCommander through 1.6.2-1 on Windows contains a protection mechanism failure that drops Mark-of-the-Web when extracting archive entries without propagating Zone.Identifier streams." },
+      { id: "CVE-2026-163780", published: "2027-01-01T03:17:45.610", score: 3.3, severity: "LOW", summary: "Multi Commander through 16.6.0.3245 contains a protection mechanism failure that omits the Zone.Identifier alternate data stream when extracting files from downloaded archives." }
+    ]
+  },
   oracleCost: {
     amount: "$0",
     label: "Always Free",
