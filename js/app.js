@@ -18,8 +18,19 @@
     animId: 0,
     pulses: [],
     mapCache: null,
-    mapCacheKey: ""
+    mapCacheKey: "",
+    feeds: {
+      kev: { status: "menunggu", mode: "snapshot", fetchedAtLabel: "", attemptLabel: "", note: "Menunggu pengambilan katalog CISA KEV." },
+      isc: { status: "menunggu", mode: "snapshot", fetchedAtLabel: "", attemptLabel: "", note: "Menunggu pengambilan tren ISC SANS." },
+      nvd: { status: "menunggu", mode: "snapshot", fetchedAtLabel: "", attemptLabel: "", note: "Menunggu pengambilan CVE terbaru NVD." }
+    },
+    kevLive: null,
+    iscLive: null,
+    nvdLive: null,
+    feedBusy: false,
+    lastFeedAt: 0
   };
+  const FEED_INTERVAL_MS = 20 * 60 * 1000;
 
   const views = {
     ringkasan: document.getElementById("view-ringkasan"),
@@ -47,6 +58,36 @@
   function stamp(text) {
     return '<p class="stamp">Potret waktu ambil: ' + esc(text || S.fetchedAtLabel) + "</p>";
   }
+  function nowLabel(date) {
+    return (date || new Date()).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  }
+  function isoDay(date) {
+    return date.toISOString().slice(0, 10);
+  }
+  function nvdWindowStamp(date) {
+    return date.toISOString().replace(/\.\d{3}Z$/, ".000");
+  }
+  function feedStamp(feed, snapshotLabel) {
+    if (feed && feed.mode === "berkala" && feed.fetchedAtLabel) {
+      return '<p class="stamp">Data berkala, waktu ambil: ' + esc(feed.fetchedAtLabel) + "</p>";
+    }
+    return '<p class="stamp">Potret cadangan, waktu ambil: ' + esc(snapshotLabel) + "</p>";
+  }
+  function currentIsc() {
+    return state.iscLive || S.isc;
+  }
+  function currentNvd() {
+    return state.nvdLive || S.nvdLatest;
+  }
+  function currentKevMeta() {
+    if (state.kevLive) return state.kevLive;
+    return {
+      catalogVersion: S.cisa.catalogVersion,
+      count: S.cisa.count,
+      dateReleased: S.cisa.dateReleased,
+      recent: null
+    };
+  }
   function toast(msg) {
     const el = document.getElementById("toast");
     el.textContent = msg;
@@ -72,9 +113,32 @@
   function snapshotBanner() {
     const el = document.getElementById("snapshot-banner");
     if (el) {
-      el.textContent = "Potret waktu ambil (snapshot) " + S.fetchedAtLabel +
-        ". Bukan siaran langsung penuh. Setiap angka terikat waktu ambil dan tautan resmi.";
+      el.textContent = "Data berkala dan potret waktu ambil. Potret vendor lain: " + S.fetchedAtLabel +
+        ". Bukan siaran langsung per detik. Setiap angka terikat waktu ambil dan tautan resmi.";
     }
+    renderFeedStatus();
+  }
+  function renderFeedStatus() {
+    const box = document.getElementById("feed-status");
+    if (!box) return;
+    const rows = [
+      { key: "kev", title: "CISA KEV", href: S.sources.cisaKev, snap: S.fetchedAtLabel },
+      { key: "isc", title: "ISC SANS", href: S.sources.isc, snap: S.isc.fetchedAtLabel },
+      { key: "nvd", title: "NVD", href: S.sources.nvd, snap: S.nvdLatest.fetchedAtLabel }
+    ];
+    box.innerHTML = rows.map(function (row) {
+      const feed = state.feeds[row.key];
+      const cls = feed.status === "berhasil" ? "ok" : feed.status === "menunggu" ? "wait" : "fallback";
+      const time = feed.mode === "berkala" && feed.fetchedAtLabel
+        ? "Waktu ambil: " + feed.fetchedAtLabel
+        : "Potret cadangan: " + row.snap;
+      const attempt = feed.attemptLabel && feed.mode !== "berkala"
+        ? " Percobaan terakhir: " + feed.attemptLabel + "."
+        : "";
+      return '<article class="feed-chip ' + cls + '"><strong>' + esc(row.title) + "</strong>" +
+        esc(feed.note) + "<br>" + esc(time) + esc(attempt) +
+        "<br>" + link(row.href, "Tautan resmi") + "</article>";
+    }).join("");
   }
 
   function animateStats(root) {
@@ -102,18 +166,18 @@
     const sehat = healthyCount();
     views.ringkasan.innerHTML =
       '<div class="hero">' +
-        "<h2>Ringkasan potret</h2>" +
-        '<p class="lede">Pantauan netral untuk kesadaran siber. Setiap angka adalah snapshot satu sumber resmi pada waktu ambil. Angka antar-vendor tidak dijumlahkan.</p>' +
+        "<h2>Ringkasan data berkala</h2>" +
+        '<p class="lede">Pantauan netral untuk kesadaran siber. Angka vendor peta adalah potret waktu ambil. CISA KEV, ISC SANS, dan NVD diambil berkala dari peramban bila sumber mengizinkan. Angka antar-vendor tidak dijumlahkan.</p>' +
         stamp() +
       "</div>" +
       '<div class="grid grid-4">' +
-        cardStat("Serangan Check Point pada snapshot", S.checkpoint.todayAttacks, "", S.checkpoint.todayNote, S.sources.checkpointMap) +
+        cardStat("Serangan Check Point pada potret", S.checkpoint.todayAttacks, "", S.checkpoint.todayNote, S.sources.checkpointMap) +
         cardStatText("Penyerang teratas Radware", topAttacker.name + " · " + topAttacker.share, "Interval statistik 1 jam pada snapshot peta resmi Radware.", S.sources.radwareMap) +
         cardStatText("Tujuan teratas Check Point", topTargetCp.name, "Peringkat tujuan pada topStats resmi. Indonesia ada di tiga besar sumber ini.", S.sources.checkpointMap) +
         cardStat("Layanan sehat", sehat, "/" + S.servers.length, "Ringkasan internal tanpa IP, token, atau login. Biaya Oracle " + S.oracleCost.amount + ".", S.sources.oracleFree) +
       "</div>" +
       '<div class="grid grid-2" style="margin-top:14px">' +
-        '<article class="card"><h3>Cloudflare · snapshot laporan</h3>' +
+        '<article class="card"><h3>Cloudflare · potret laporan</h3>' +
           '<p class="note">' + esc(S.cloudflare.liveNote) + "</p>" +
           "<p>Laporan resmi " + esc(S.cloudflare.reportPeriod) + ": " + esc(S.cloudflare.networkAttacks) + " serangan DDoS lapisan jaringan dan " + esc(S.cloudflare.httpRequests) + " permintaan HTTP DDoS.</p>" +
           "<p>Indonesia peringkat 3 tujuan, " + esc(S.cloudflare.topTargets[2].share) + " total serangan pada laporan itu.</p>" +
@@ -128,6 +192,7 @@
           "<p>" + link(S.sources.kasperskyStats, "Statistik Kaspersky") + "</p>" +
         "</article>" +
       "</div>" +
+      iscPanel() +
       '<article class="panel"><h3>Sumber resmi</h3><ul class="source-list">' +
         "<li>" + link(S.sources.cloudflareRadar, "Cloudflare Radar") + "</li>" +
         "<li>" + link(S.sources.checkpointMap, "Check Point Threat Map") + "</li>" +
@@ -135,6 +200,8 @@
         "<li>" + link(S.sources.fortinetMap, "Fortinet FortiGuard Threat Map") + "</li>" +
         "<li>" + link(S.sources.radwareMap, "Radware Threat Map") + "</li>" +
         "<li>" + link(S.sources.cisaKev, "CISA Known Exploited Vulnerabilities") + "</li>" +
+        "<li>" + link(S.sources.isc, "SANS Internet Storm Center") + "</li>" +
+        "<li>" + link(S.sources.nvd, "NVD") + "</li>" +
       "</ul>" +
       '<p class="note">Fortinet: ' + esc(S.fortinet.note) + " " + link(S.sources.fortiguardMap, "Buka peta FortiGuard") + "</p>" +
       (state.refreshNote ? '<p class="note">' + esc(state.refreshNote) + "</p>" : "") +
@@ -150,11 +217,45 @@
     return '<article class="card"><h3>' + esc(title) + '</h3><div class="stat">' + esc(value) + '</div><p class="note">' + esc(note) + "</p><p>" + link(href, "Sumber resmi") + "</p></article>";
   }
 
+  function iscPanel() {
+    const isc = currentIsc();
+    const last = isc.daily[isc.daily.length - 1];
+    const rows = isc.daily.map(function (d) {
+      return "<tr><td>" + esc(d.date) + "</td><td>" + Number(d.records).toLocaleString("id-ID") + "</td><td>" + Number(d.sources).toLocaleString("id-ID") + "</td><td>" + Number(d.targets).toLocaleString("id-ID") + "</td></tr>";
+    }).join("");
+    const ports = (isc.topports || []).map(function (p) {
+      return "<tr><td>" + esc(p.rank) + "</td><td>" + esc(p.targetport) + "</td><td>" + Number(p.records).toLocaleString("id-ID") + "</td><td>" + Number(p.sources).toLocaleString("id-ID") + "</td></tr>";
+    }).join("");
+    return '<article class="panel"><h3>ISC SANS · tren laporan sensor</h3>' +
+      '<p class="note">' + esc(isc.note || S.isc.note) + "</p>" +
+      "<p>Infocon: <strong>" + esc(isc.infocon || "tidak tersedia") + "</strong>. Hari terakhir pada deret " + esc(last.date) + ": " + Number(last.records).toLocaleString("id-ID") + " laporan, " + Number(last.sources).toLocaleString("id-ID") + " sumber, " + Number(last.targets).toLocaleString("id-ID") + " target.</p>" +
+      "<table><thead><tr><th>Tanggal</th><th>Laporan</th><th>Sumber</th><th>Target</th></tr></thead><tbody>" + rows + "</tbody></table>" +
+      "<h3>Port teratas " + esc(isc.topportsDate || "") + "</h3>" +
+      "<table><thead><tr><th>#</th><th>Port</th><th>Laporan</th><th>Sumber</th></tr></thead><tbody>" + ports + "</tbody></table>" +
+      feedStamp(state.feeds.isc, S.isc.fetchedAtLabel) +
+      "<p>" + link(S.sources.iscApi, "API ISC SANS") + " · " + link(S.sources.isc, "Situs ISC") + "</p></article>";
+  }
+
+  function nvdPanel() {
+    const nvd = currentNvd();
+    const rows = (nvd.items || []).map(function (c) {
+      const score = c.score == null ? "skor belum ada" : String(c.score) + (c.severity ? " " + c.severity : "");
+      return "<tr><td>" + link("https://nvd.nist.gov/vuln/detail/" + c.id, c.id) + "</td><td>" + esc(c.published) + "</td><td>" + esc(score) + "</td><td>" + esc(c.summary) + "</td></tr>";
+    }).join("");
+    return '<article class="panel"><h3>NVD · CVE terbaru</h3>' +
+      "<p>" + esc(nvd.windowLabel || "Jendela terbit terbaru") + ". Total pada jendela: " + Number(nvd.totalInWindow || 0).toLocaleString("id-ID") + ".</p>" +
+      (rows ? "<table><thead><tr><th>CVE</th><th>Terbit</th><th>CVSS</th><th>Ringkas</th></tr></thead><tbody>" + rows + "</tbody></table>" : '<div class="fallback">Tidak ada CVE pada jendela ini.</div>') +
+      feedStamp(state.feeds.nvd, S.nvdLatest.fetchedAtLabel) +
+      "<p>" + link(S.sources.nvd, "NVD") + "</p></article>";
+  }
+
   function renderPeta() {
     views.peta.innerHTML =
       '<div class="hero"><h2>Peta Serangan</h2>' +
-      '<p class="lede">Peta dunia Natural Earth dengan garis lengkung dari cuplikan koordinat umpan resmi Check Point. Ini visual snapshot, bukan jumlah seluruh serangan dunia.</p>' +
-      stamp() + "</div>" +
+      '<p class="lede">Peta dunia Natural Earth dengan garis lengkung dari cuplikan koordinat umpan resmi Check Point. Ini visual potret waktu ambil, bukan jumlah seluruh serangan dunia dan bukan siaran per detik.</p>' +
+      stamp() +
+      '<p><a class="btn-fortinet" href="' + esc(S.sources.fortiguardMap) + '" target="_blank" rel="noopener noreferrer">Peta Fortinet Live</a></p>' +
+      '<p class="note">Tautan membuka peta FortiGuard di tab baru. Cyberz tidak menampilkan angka Fortinet di halaman ini.</p></div>' +
       '<div class="toolbar no-print">' +
         '<button class="btn" type="button" id="btn-pause">' + (state.mapPaused ? "Lanjutkan animasi" : "Jeda animasi") + "</button>" +
         '<button class="btn" type="button" id="btn-id" aria-pressed="' + state.highlightId + '">Sorot Indonesia</button>' +
@@ -474,7 +575,8 @@
         "</div>" +
         '<article class="panel"><h3>Kaspersky IDS dunia</h3><p>Deteksi intrusion detection 30 Desember: <strong>' +
         S.kaspersky.worldSeries.ids[6].count.toLocaleString("id-ID") + "</strong></p>" + stamp("grafik resmi Kaspersky") +
-        "<p>" + link(S.sources.kasperskyStats, "Kaspersky") + "</p></article>";
+        "<p>" + link(S.sources.kasperskyStats, "Kaspersky") + "</p></article>" +
+        iscPanel();
     } else {
       body.innerHTML =
         '<div class="grid grid-2">' +
@@ -554,22 +656,44 @@
   }
 
   function renderCve() {
-    const rows = S.cves.filter(function (c) {
-      if (state.cveFilter === "semua") return true;
-      return c.category === state.cveFilter;
-    });
+    const meta = currentKevMeta();
+    const live = !!state.kevLive;
+    let body;
+    let filters;
+    if (live) {
+      const recent = state.kevLive.recent.filter(function (c) {
+        if (state.cveFilter === "baru") return daysUntil(c.added) >= -14;
+        if (state.cveFilter === "tenggat") return daysUntil(c.due) >= 0;
+        return true;
+      });
+      filters =
+        '<button class="btn" type="button" data-cve-filter="semua" aria-pressed="' + (state.cveFilter === "semua" || state.cveFilter === "rce" || state.cveFilter === "disclosure") + '">Semua</button>' +
+        '<button class="btn" type="button" data-cve-filter="baru" aria-pressed="' + (state.cveFilter === "baru") + '">Ditambah 14 hari</button>' +
+        '<button class="btn" type="button" data-cve-filter="tenggat" aria-pressed="' + (state.cveFilter === "tenggat") + '">Tenggat aktif</button>';
+      body = '<p class="note">Menampilkan ' + recent.length + " dari " + state.kevLive.recent.length + ' entri terbaru katalog.</p>' +
+        (recent.length ? recent.map(kevCard).join("") : '<div class="fallback">Tidak ada CVE pada filter ini.</div>');
+    } else {
+      const rows = S.cves.filter(function (c) {
+        if (state.cveFilter === "rce" || state.cveFilter === "disclosure") return c.category === state.cveFilter;
+        return true;
+      });
+      filters =
+        '<button class="btn" type="button" data-cve-filter="semua" aria-pressed="' + (state.cveFilter === "semua" || state.cveFilter === "baru" || state.cveFilter === "tenggat") + '">Semua</button>' +
+        '<button class="btn" type="button" data-cve-filter="rce" aria-pressed="' + (state.cveFilter === "rce") + '">RCE</button>' +
+        '<button class="btn" type="button" data-cve-filter="disclosure" aria-pressed="' + (state.cveFilter === "disclosure") + '">Disclosure</button>';
+      body = rows.length ? rows.map(cveCard).join("") : '<div class="fallback">Tidak ada CVE pada filter ini.</div>';
+    }
     views.cve.innerHTML =
       '<div class="hero"><h2>CVE Urgent</h2>' +
-      '<p class="lede">Celah pada katalog CISA Known Exploited Vulnerabilities yang relevan dengan stack umum: Linux, Apache, PHP, WordPress, OpenSSH, OpenSSL, F5. Status tambalan mengikuti tenggat CISA, lalu wajib diverifikasi di server sendiri.</p>' +
-      "<p>Katalog versi " + esc(S.cisa.catalogVersion) + ", " + S.cisa.count.toLocaleString("id-ID") + " entri, rilis " + esc(S.cisa.dateReleased) + ".</p>" +
-      stamp("katalog CISA 31 Desember 2026") + "</div>" +
-      '<div class="toolbar no-print">' +
-        '<button class="btn" type="button" data-cve-filter="semua">Semua</button>' +
-        '<button class="btn" type="button" data-cve-filter="rce">RCE</button>' +
-        '<button class="btn" type="button" data-cve-filter="disclosure">Disclosure</button>' +
-        '<button class="btn" type="button" id="btn-cve-refresh">Coba muat katalog snapshot terbaru</button>' +
+      '<p class="lede">Katalog CISA Known Exploited Vulnerabilities: celah yang dieksploitasi aktif. Status tambalan mengikuti tenggat CISA, lalu wajib diverifikasi di server sendiri. Ini data berkala atau potret waktu ambil, bukan siaran per detik.</p>' +
+      "<p>Katalog versi " + esc(meta.catalogVersion) + ", " + Number(meta.count).toLocaleString("id-ID") + " entri, rilis " + esc(meta.dateReleased) + ".</p>" +
+      feedStamp(state.feeds.kev, "katalog CISA 31 Desember 2026, potret " + S.fetchedAtLabel) +
+      '<p class="note">' + esc(state.feeds.kev.note) + "</p></div>" +
+      '<div class="toolbar no-print">' + filters +
+        '<button class="btn" type="button" id="btn-cve-refresh">Ambil ulang katalog KEV</button>' +
       "</div>" +
-      '<div class="grid">' + (rows.length ? rows.map(cveCard).join("") : '<div class="fallback">Tidak ada CVE pada filter ini.</div>') + "</div>" +
+      '<div class="grid">' + body + "</div>" +
+      nvdPanel() +
       '<p class="note">' + link(S.sources.cisaKev, "Katalog CISA") + " · " + link(S.sources.nvd, "NVD") + "</p>";
     views.cve.querySelectorAll("[data-cve-filter]").forEach(function (btn) {
       btn.onclick = function () {
@@ -577,7 +701,16 @@
         renderCve();
       };
     });
-    document.getElementById("btn-cve-refresh").onclick = refreshKev;
+    document.getElementById("btn-cve-refresh").onclick = function () { refreshFeeds(true); };
+  }
+
+  function kevCard(c) {
+    const overdue = daysUntil(c.due) < 0;
+    return '<article class="card"><h3>' + esc(c.id) + " · " + esc(c.product) + "</h3>" +
+      '<span class="pill ' + (overdue ? "pill-warn" : "pill-ok") + '">' + (overdue ? "Tenggat CISA lewat" : "Dalam jendela tambalan") + "</span>" +
+      "<p>" + esc(c.name) + "</p><p class=\"note\">" + esc(c.summary) + "</p>" +
+      "<p>Ditambah " + esc(c.added) + " · tenggat " + esc(c.due) + " · ransomware: " + esc(c.ransom) + "</p>" +
+      "<p>" + link("https://nvd.nist.gov/vuln/detail/" + c.id, "NVD") + " · " + link(S.sources.cisaKev, "Katalog CISA") + "</p></article>";
   }
 
   function cveCard(c) {
@@ -647,10 +780,13 @@
     }).join("");
     document.getElementById("print-report").innerHTML =
       "<h1>Laporan gabungan Cyberz</h1>" +
-      "<p>Potret serangan dan pantau server. Semua angka adalah snapshot, bukan siaran langsung penuh.</p>" +
-      "<p>Waktu ambil data publik: " + esc(S.fetchedAtLabel) + "</p>" +
+      "<p>Data berkala dan potret serangan, plus pantau server. Bukan siaran langsung per detik.</p>" +
+      "<p>Potret vendor peta: " + esc(S.fetchedAtLabel) + "</p>" +
+      "<p>CISA KEV: " + esc(state.feeds.kev.note) + " " + esc(state.feeds.kev.fetchedAtLabel || S.fetchedAtLabel) + "</p>" +
+      "<p>ISC SANS: " + esc(state.feeds.isc.note) + " " + esc(state.feeds.isc.fetchedAtLabel || S.isc.fetchedAtLabel) + "</p>" +
+      "<p>NVD: " + esc(state.feeds.nvd.note) + " " + esc(state.feeds.nvd.fetchedAtLabel || S.nvdLatest.fetchedAtLabel) + "</p>" +
       "<section><h2>1. Ringkasan</h2>" +
-        "<p>Check Point pada snapshot: " + S.checkpoint.todayAttacks + " serangan.</p>" +
+        "<p>Check Point pada potret: " + S.checkpoint.todayAttacks + " serangan.</p>" +
         "<p>Radware penyerang teratas: " + esc(S.radware.attackers[0].name) + " " + esc(S.radware.attackers[0].share) + ".</p>" +
         "<p>Check Point tujuan teratas: " + esc(S.checkpoint.topTargets[0].name) + ".</p>" +
         "<p>Layanan sehat: " + healthyCount() + "/" + S.servers.length + ". Biaya Oracle " + S.oracleCost.amount + ".</p>" +
@@ -658,11 +794,11 @@
         "<p>Laporan Cloudflare " + esc(S.cloudflare.reportPeriod) + ": " + esc(S.cloudflare.networkAttacks) + " serangan lapisan jaringan.</p>" +
       "</section>" +
       "<section><h2>2. Peta Serangan</h2>" +
-        (mapUrl ? '<img alt="Peta serangan snapshot" src="' + mapUrl + '">' : "<p>Peta snapshot tidak tersedia.</p>") +
+        (mapUrl ? '<img alt="Peta serangan potret waktu ambil" src="' + mapUrl + '">' : "<p>Peta potret tidak tersedia.</p>") +
         "<ul>" + state.mapPairs.slice(0, 8).map(function (p) {
           return "<li>" + esc(p.s) + " → " + esc(p.d) + " · " + esc(p.name) + "</li>";
         }).join("") + "</ul>" +
-        "<p>Sumber: Check Point Threat Map. Cloudflare Radar dan FortiGuard: buka tautan resmi bila angka snapshot tidak tersedia.</p>" +
+        "<p>Sumber: Check Point Threat Map. Cloudflare Radar: buka tautan resmi bila angka potret tidak tersedia. Peta Fortinet Live: https://fortiguard.fortinet.com/threat-map</p>" +
       "</section>" +
       "<section><h2>3. Negara</h2>" +
         "<p>Radware penyerang: " + S.radware.attackers.map(function (r) { return esc(r.name + " " + r.share); }).join(", ") + ".</p>" +
@@ -683,10 +819,12 @@
         }).join("") + "</tbody></table>" +
       "</section>" +
       "<section><h2>6. CVE Urgent</h2>" +
+        "<p>Katalog CISA versi " + esc(currentKevMeta().catalogVersion) + ", " + Number(currentKevMeta().count).toLocaleString("id-ID") + " entri.</p>" +
         "<table><thead><tr><th>CVE</th><th>Produk</th><th>Tenggat</th></tr></thead><tbody>" +
-        S.cves.map(function (c) {
+        (state.kevLive ? state.kevLive.recent : S.cves).map(function (c) {
           return "<tr><td>" + esc(c.id) + "</td><td>" + esc(c.product) + "</td><td>" + esc(c.due) + "</td></tr>";
         }).join("") + "</tbody></table>" +
+        "<p>NVD terbaru: " + currentNvd().items.map(function (c) { return esc(c.id); }).join(", ") + ".</p>" +
       "</section>" +
       "<section><h2>7. Jadwal dan Tenggat</h2><ul>" +
         S.deadlines.map(function (d) {
@@ -749,6 +887,7 @@
     const t = setTimeout(function () { ctrl.abort(); }, ms || 8000);
     try {
       const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+      if (res.status === 429) throw new Error("batas laju");
       if (!res.ok) throw new Error("HTTP " + res.status);
       return await res.json();
     } finally {
@@ -756,60 +895,176 @@
     }
   }
 
-  async function refreshKev() {
-    toast("Mengambil katalog KEV…");
-    try {
-      const data = await fetchJson(S.sources.cisaKevGithub, 10000);
-      if (data && data.catalogVersion) {
-        S.cisa.catalogVersion = data.catalogVersion;
-        S.cisa.count = data.count;
-        S.cisa.dateReleased = data.dateReleased;
-        S.fetchedAtLabel = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
-        state.refreshNote = "Katalog KEV snapshot versi " + data.catalogVersion + " berhasil dimuat pada " + S.fetchedAtLabel + ".";
-        toast("Katalog KEV snapshot dimuat");
-        if (state.view === "cve") renderCve();
-        snapshotBanner();
-        return;
-      }
-      throw new Error("format");
-    } catch (err) {
-      state.refreshNote = "Katalog terbaru gagal dimuat. Snapshot resmi tetap dipakai. Buka " + S.sources.cisaKev;
-      toast("Katalog gagal, tautan resmi tetap tersedia");
-      if (state.view === "cve") renderCve();
+  function failReason(err) {
+    const msg = String(err && err.message ? err.message : err || "");
+    if (/batas laju|429/.test(msg)) return "batas laju tercapai";
+    if (/Failed to fetch|NetworkError|CORS|Load failed/i.test(msg) || (err && err.name === "TypeError")) return "CORS atau jaringan menolak";
+    if (/abort/i.test(msg) || (err && err.name === "AbortError")) return "waktu habis";
+    return msg || "gagal diambil";
+  }
+
+  function markFeed(key, ok, note, fetchedAtLabel) {
+    const feed = state.feeds[key];
+    feed.attemptLabel = nowLabel();
+    if (ok) {
+      feed.status = "berhasil";
+      feed.mode = "berkala";
+      feed.fetchedAtLabel = fetchedAtLabel || feed.attemptLabel;
+      feed.note = note;
+    } else {
+      feed.status = "gagal";
+      if (feed.mode !== "berkala") feed.mode = "snapshot";
+      feed.note = note;
     }
   }
 
-  async function refreshAll() {
-    toast("Mencoba ambil ulang snapshot…");
-    const notes = [];
-    try {
-      const stats = await fetchJson(S.sources.checkpointStats, 8000);
-      if (stats && stats.countries) {
-        S.checkpoint.topTargets = stats.countries.map(function (c) {
-          const found = S.checkpoint.topTargets.find(function (x) { return x.id === c.id; });
-          return { id: c.id, name: found ? found.name : c.id, fraction: c.fraction };
+  function parseTopports(raw) {
+    const ports = [];
+    Object.keys(raw || {}).forEach(function (key) {
+      const row = raw[key];
+      if (row && typeof row === "object" && row.targetport != null) ports.push(row);
+    });
+    ports.sort(function (a, b) { return Number(a.rank) - Number(b.rank); });
+    return { date: raw && raw.date ? raw.date : "", ports: ports };
+  }
+
+  function nvdItem(entry) {
+    const cve = entry && entry.cve ? entry.cve : {};
+    let summary = "";
+    (cve.descriptions || []).forEach(function (d) {
+      if (!summary && d.lang === "en") summary = d.value || "";
+    });
+    let score = null;
+    let severity = "";
+    const metrics = cve.metrics || {};
+    ["cvssMetricV31", "cvssMetricV30", "cvssMetricV2"].forEach(function (key) {
+      if (score == null && metrics[key] && metrics[key][0]) {
+        const m = metrics[key][0];
+        const data = m.cvssData || {};
+        score = data.baseScore;
+        severity = m.baseSeverity || data.baseSeverity || "";
+      }
+    });
+    return {
+      id: cve.id,
+      published: cve.published || "",
+      score: score,
+      severity: severity,
+      summary: String(summary).slice(0, 220)
+    };
+  }
+
+  async function loadKev() {
+    const urls = [
+      { url: S.sources.cisaKevJson, label: "katalog resmi CISA" },
+      { url: S.sources.cisaKevGithub, label: "cermin resmi CISA di GitHub cisagov/kev-data" }
+    ];
+    let lastErr = null;
+    for (let i = 0; i < urls.length; i++) {
+      try {
+        const data = await fetchJson(urls[i].url, 20000);
+        if (!data || !data.catalogVersion || !Array.isArray(data.vulnerabilities)) throw new Error("format katalog tidak dikenali");
+        const recent = data.vulnerabilities.slice().sort(function (a, b) {
+          return String(b.dateAdded || "").localeCompare(String(a.dateAdded || ""));
+        }).slice(0, 40).map(function (v) {
+          return {
+            id: v.cveID,
+            vendor: v.vendorProject || "",
+            product: v.product || "",
+            name: v.vulnerabilityName || v.cveID,
+            added: v.dateAdded || "",
+            due: v.dueDate || "",
+            ransom: v.knownRansomwareCampaignUse || "Unknown",
+            summary: v.shortDescription || ""
+          };
         });
-        notes.push("Check Point topStats snapshot diperbarui.");
+        state.kevLive = {
+          catalogVersion: data.catalogVersion,
+          count: data.count || data.vulnerabilities.length,
+          dateReleased: data.dateReleased || "",
+          recent: recent
+        };
+        markFeed("kev", true, "Berhasil dari peramban via " + urls[i].label + ". Versi " + data.catalogVersion + ".", nowLabel());
+        return;
+      } catch (err) {
+        lastErr = err;
       }
-    } catch (e) {
-      notes.push("Check Point tidak tersedia di peramban ini; snapshot dan tautan resmi dipakai.");
     }
+    markFeed("kev", false, "Pengambilan katalog gagal (" + failReason(lastErr) + "). Potret cadangan dan tautan resmi ditampilkan.");
+  }
+
+  async function loadIsc() {
     try {
-      const kev = await fetchJson(S.sources.cisaKevGithub, 10000);
-      if (kev && kev.count) {
-        S.cisa.count = kev.count;
-        S.cisa.catalogVersion = kev.catalogVersion;
-        notes.push("CISA KEV snapshot versi " + kev.catalogVersion + ".");
-      }
-    } catch (e) {
-      notes.push("CISA KEV gagal diambil ulang; katalog snapshot tetap ditampilkan.");
+      const end = new Date();
+      const start = new Date(end.getTime() - 6 * 86400000);
+      const portDay = new Date(end.getTime() - 86400000);
+      const info = await fetchJson(S.sources.iscInfocon, 12000);
+      const daily = await fetchJson("https://isc.sans.edu/api/dailysummary/" + isoDay(start) + "/" + isoDay(end) + "?json", 12000);
+      const portsRaw = await fetchJson("https://isc.sans.edu/api/topports/records/8/" + isoDay(portDay) + "?json", 12000);
+      if (!Array.isArray(daily) || !daily.length) throw new Error("deret harian kosong");
+      const parsed = parseTopports(portsRaw);
+      state.iscLive = {
+        fetchedAtLabel: nowLabel(),
+        infocon: info && info.status ? info.status : "tidak tersedia",
+        note: S.isc.note,
+        daily: daily.map(function (d) {
+          return { date: d.date, records: Number(d.records), sources: Number(d.sources), targets: Number(d.targets) };
+        }),
+        topportsDate: parsed.date || isoDay(portDay),
+        topports: parsed.ports
+      };
+      markFeed("isc", true, "Berhasil dari peramban. Tren harian ISC SANS dimuat.", state.iscLive.fetchedAtLabel);
+    } catch (err) {
+      markFeed("isc", false, "Pengambilan ISC gagal (" + failReason(err) + "). Potret cadangan dan tautan resmi ditampilkan.");
     }
-    notes.push("Cloudflare Radar: pengambilan otomatis ditolak (HTTP 403). Buka tautan resmi. Tidak ada angka Radar pengganti.");
-    notes.push("Fortinet: buka peta resmi, tanpa angka pengganti.");
-    state.refreshNote = notes.join(" ");
-    S.fetchedAtLabel = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
-    renderCurrent();
-    toast("Snapshot diperbarui bila sumber mengizinkan");
+  }
+
+  async function loadNvd() {
+    try {
+      const end = new Date();
+      const start = new Date(end.getTime() - 2 * 86400000);
+      const base = S.sources.nvdApi + "?pubStartDate=" + encodeURIComponent(nvdWindowStamp(start)) +
+        "&pubEndDate=" + encodeURIComponent(nvdWindowStamp(end));
+      const meta = await fetchJson(base + "&resultsPerPage=1", 20000);
+      const total = Number(meta.totalResults || 0);
+      const take = 12;
+      const page = total
+        ? await fetchJson(base + "&resultsPerPage=" + take + "&startIndex=" + Math.max(0, total - take), 25000)
+        : { vulnerabilities: [] };
+      const items = (page.vulnerabilities || []).map(nvdItem).filter(function (c) { return c.id; });
+      items.sort(function (a, b) { return String(b.published).localeCompare(String(a.published)); });
+      state.nvdLive = {
+        fetchedAtLabel: nowLabel(),
+        windowLabel: "CVE terbit " + isoDay(start) + " sampai " + isoDay(end),
+        totalInWindow: total,
+        items: items
+      };
+      markFeed("nvd", true, "Berhasil dari peramban tanpa kunci API. " + total.toLocaleString("id-ID") + " CVE pada jendela 2 hari.", state.nvdLive.fetchedAtLabel);
+    } catch (err) {
+      markFeed("nvd", false, "Pengambilan NVD gagal (" + failReason(err) + "). Potret cadangan dan tautan resmi ditampilkan.");
+    }
+  }
+
+  async function refreshFeeds(manual) {
+    if (state.feedBusy) return;
+    state.feedBusy = true;
+    if (manual) toast("Mengambil data berkala…");
+    state.feeds.kev.status = "menunggu";
+    state.feeds.isc.status = "menunggu";
+    state.feeds.nvd.status = "menunggu";
+    renderFeedStatus();
+    await Promise.all([loadKev(), loadIsc(), loadNvd()]);
+    state.feedBusy = false;
+    state.lastFeedAt = Date.now();
+    state.refreshNote = "CISA KEV: " + state.feeds.kev.note + " ISC SANS: " + state.feeds.isc.note + " NVD: " + state.feeds.nvd.note;
+    if (state.view === "ringkasan" || state.view === "jenis" || state.view === "cve") renderCurrent();
+    else snapshotBanner();
+    renderPrintReport();
+    if (manual) toast("Pengambilan berkala selesai");
+  }
+
+  async function refreshAll() {
+    await refreshFeeds(true);
   }
 
   document.querySelectorAll(".side-nav button").forEach(function (btn) {
@@ -835,4 +1090,10 @@
   clearInactiveViews("ringkasan");
   renderCurrent();
   renderPrintReport();
+  refreshFeeds(false);
+  setInterval(function () { refreshFeeds(false); }, FEED_INTERVAL_MS);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState !== "visible") return;
+    if (!state.lastFeedAt || Date.now() - state.lastFeedAt >= FEED_INTERVAL_MS) refreshFeeds(false);
+  });
 })();
