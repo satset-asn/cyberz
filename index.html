@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cyberz Peta Serangan Live</title>
+  <meta name="description" content="Cyberz — peta serangan siber dunia dari sumber publik resmi dan pantauan ringkas server sendiri.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">Cz</div>
+      <div>
+        <h1>Cyberz</h1>
+        <p>Potret serangan + pantau server</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn menu-toggle" id="btn-menu" type="button" aria-expanded="false" aria-controls="side-nav">Menu</button>
+      <button class="btn" id="btn-refresh" type="button">Coba ambil ulang snapshot</button>
+      <button class="btn btn-gold" id="btn-print" type="button">Cetak laporan</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="side-nav" id="side-nav" aria-label="Menu utama">
+      <button type="button" data-view="ringkasan" aria-current="page">Ringkasan</button>
+      <button type="button" data-view="peta">Peta Serangan</button>
+      <button type="button" data-view="negara">Negara</button>
+      <button type="button" data-view="jenis">Jenis Serangan</button>
+      <button type="button" data-view="server">Server Kita</button>
+      <button type="button" data-view="cve">CVE Urgent</button>
+      <button type="button" data-view="jadwal">Jadwal dan Tenggat</button>
+    </nav>
+
+    <main>
+      <p class="snapshot-banner" id="snapshot-banner">Potret waktu ambil (snapshot), bukan siaran langsung penuh. Setiap angka terikat waktu ambil dan tautan resmi.</p>
+      <section class="view active" id="view-ringkasan" data-title="Ringkasan"></section>
+      <section class="view" id="view-peta" data-title="Peta Serangan" hidden></section>
+      <section class="view" id="view-negara" data-title="Negara" hidden></section>
+      <section class="view" id="view-jenis" data-title="Jenis Serangan" hidden></section>
+      <section class="view" id="view-server" data-title="Server Kita" hidden></section>
+      <section class="view" id="view-cve" data-title="CVE Urgent" hidden></section>
+      <section class="view" id="view-jadwal" data-title="Jadwal dan Tenggat" hidden></section>
+      <section class="print-only print-report" id="print-report"></section>
+    </main>
+  </div>
+
+  <footer class="footer">
+    Semua angka di halaman ini adalah potret waktu ambil (snapshot) dari sumber resmi yang ditautkan. Jika sumber gagal, tautan resmi ditampilkan tanpa angka pengganti.
+    Domain konsep: cyberz.indo.dev, gratis sampai 1 Januari 2028.
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="data/snapshot.js"></script>
+  <script src="data/world-map.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
