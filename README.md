@@ -1,31 +1,35 @@
 # Cyberz — Peta Serangan + Pantau Server
 
-Situs statis navy-emas untuk melihat potret peta serangan siber dari sumber publik resmi dan ringkasan status server sendiri.
+Situs statis navy-emas untuk melihat data serangan siber dari sumber publik resmi dan ringkasan status server sendiri.
 
 Judul tab: **Cyberz Peta Serangan Live**
 
-Halaman ini menampilkan **snapshot / potret waktu ambil**, bukan siaran langsung penuh. Setiap blok angka mencantumkan waktu ambil dan tautan resmi.
+Halaman ini menampilkan **data berkala dan potret waktu ambil**, bukan siaran langsung per detik. Setiap blok angka mencantumkan waktu ambil dan tautan resmi.
 
 ## Isi
 
 Tujuh menu:
 
-1. **Ringkasan** — serangan pada snapshot, penyerang teratas, tujuan teratas, layanan sehat, biaya Oracle $0
-2. **Peta Serangan** — peta dunia Natural Earth dengan garis animasi dari cuplikan umpan Check Point, plus tautan peta resmi
+1. **Ringkasan** — potret serangan vendor, tren ISC SANS bila berhasil diambil, layanan sehat, biaya Oracle $0
+2. **Peta Serangan** — peta dunia Natural Earth dengan garis animasi dari cuplikan umpan Check Point, plus tombol besar **Peta Fortinet Live**
 3. **Negara** — peringkat penyerang dan tujuan per sumber, Indonesia disorot
-4. **Jenis Serangan** — RCE, Information Disclosure, DoS, malware
+4. **Jenis Serangan** — RCE, Information Disclosure, DoS, malware, plus tren ISC bila tersedia
 5. **Server Kita** — sembilan layanan, sehat/down, CPU, RAM, disk, uptime, alarm, tanpa IP atau token
-6. **CVE Urgent** — celah KEV CISA yang relevan, status tenggat tambalan
+6. **CVE Urgent** — katalog CISA KEV dan CVE terbaru NVD
 7. **Jadwal dan Tenggat** — Jagoan, Aiven, SSL katalog, Tencent, domain
 
 ## Aturan data
 
-- Hanya sumber publik resmi yang ditautkan: Cloudflare Radar dan laporan DDoS, Check Point Threat Map, Kaspersky Cyberthreat Map, FortiGuard Threat Map, Radware Threat Map, CISA KEV, NVD.
+- Hanya sumber publik resmi yang ditautkan: Cloudflare Radar dan laporan DDoS, Check Point Threat Map, Kaspersky Cyberthreat Map, FortiGuard Threat Map, Radware Threat Map, CISA KEV, ISC SANS, NVD.
 - Angka antar-sumber tidak dicampur.
-- Setiap blok angka menampilkan waktu ambil snapshot.
-- Jika sumber gagal, halaman menampilkan tautan resmi tanpa angka pengganti.
-- Cloudflare Radar menolak pengambilan otomatis (HTTP 403) saat snapshot dibuat. Laporan Q3 2026 ditampilkan sebagai laporan kuartalan, terpisah, dengan tautan Radar.
-- Fortinet tidak menyediakan umpan angka publik yang berhasil diambil, jadi hanya tautan peta resmi yang ditampilkan.
+- Saat halaman dibuka, peramban mencoba mengambil CISA KEV, ISC SANS, dan NVD tanpa kunci atau token. Pengambilan diulang tiap 20 menit.
+- Setiap sumber menampilkan waktu ambil terakhir.
+- Jika sumber gagal, CORS menolak, atau batas laju tercapai, halaman menampilkan potret cadangan bertanda waktu beserta tautan resmi. Tidak ada angka pengganti yang dikarang.
+- Katalog CISA di `cisa.gov` tidak mengirim header CORS. Bila itu terjadi, peramban memakai cermin resmi `cisagov/kev-data` di GitHub, katalog yang sama.
+- NVD diambil dari API 2.0 tanpa kunci. Jendela terbit dua hari terakhir, lalu CVE terbaru diurutkan di peramban.
+- ISC SANS memakai API publik `dailysummary`, `infocon`, dan `topports`. Bila peramban ditolak, potret cadangan ISC ditampilkan.
+- Cloudflare Radar menolak pengambilan otomatis (HTTP 403) saat potret dibuat. Laporan Q3 2026 ditampilkan sebagai laporan kuartalan, terpisah, dengan tautan Radar.
+- Fortinet tidak menyediakan umpan angka publik di halaman ini. Tombol **Peta Fortinet Live** membuka `https://fortiguard.fortinet.com/threat-map` di tab baru.
 - Peta dasar memakai Natural Earth 110m Admin 0 Countries (domain publik).
 
 ## Menjalankan secara lokal
@@ -38,7 +42,7 @@ python3 -m http.server 4177 --bind 127.0.0.1
 
 Buka `http://127.0.0.1:4177`.
 
-Tombol **Coba ambil ulang snapshot** mencoba mengambil ulang Check Point dan katalog CISA KEV. Jika gagal, snapshot dan tautan resmi tetap tampil. Tombol **Cetak laporan** mencetak laporan gabungan ketujuh menu.
+Tombol **Ambil ulang data berkala** mencoba lagi CISA KEV, ISC SANS, dan NVD. Jika gagal, potret bertanda waktu dan tautan resmi tetap tampil. Tombol **Cetak laporan** mencetak laporan gabungan ketujuh menu.
 
 ## Hosting
 

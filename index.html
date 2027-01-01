@@ -14,12 +14,12 @@
       <div class="brand-mark" aria-hidden="true">Cz</div>
       <div>
         <h1>Cyberz</h1>
-        <p>Potret serangan + pantau server</p>
+        <p>Data berkala + pantau server</p>
       </div>
     </div>
     <div class="header-actions">
       <button class="btn menu-toggle" id="btn-menu" type="button" aria-expanded="false" aria-controls="side-nav">Menu</button>
-      <button class="btn" id="btn-refresh" type="button">Coba ambil ulang snapshot</button>
+      <button class="btn" id="btn-refresh" type="button">Ambil ulang data berkala</button>
       <button class="btn btn-gold" id="btn-print" type="button">Cetak laporan</button>
     </div>
   </header>
@@ -36,7 +36,8 @@
     </nav>
 
     <main>
-      <p class="snapshot-banner" id="snapshot-banner">Potret waktu ambil (snapshot), bukan siaran langsung penuh. Setiap angka terikat waktu ambil dan tautan resmi.</p>
+      <p class="snapshot-banner" id="snapshot-banner">Data berkala dan potret waktu ambil. Bukan siaran langsung per detik. Setiap angka terikat waktu ambil dan tautan resmi.</p>
+      <div class="feed-status" id="feed-status" aria-live="polite"></div>
       <section class="view active" id="view-ringkasan" data-title="Ringkasan"></section>
       <section class="view" id="view-peta" data-title="Peta Serangan" hidden></section>
       <section class="view" id="view-negara" data-title="Negara" hidden></section>
@@ -49,7 +50,7 @@
   </div>
 
   <footer class="footer">
-    Semua angka di halaman ini adalah potret waktu ambil (snapshot) dari sumber resmi yang ditautkan. Jika sumber gagal, tautan resmi ditampilkan tanpa angka pengganti.
+    Angka di halaman ini adalah data berkala atau potret waktu ambil dari sumber resmi yang ditautkan, bukan siaran langsung per detik. Jika sumber gagal, potret bertanda waktu dan tautan resmi ditampilkan tanpa angka pengganti.
     Domain konsep: cyberz.indo.dev, gratis sampai 1 Januari 2028.
   </footer>
 
